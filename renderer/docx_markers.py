@@ -91,6 +91,14 @@ def _remove_if_empty(par):
         par._p.getparent().remove(par._p)
 
 
+def _remove_following_empty_paragraphs(first, parent):
+    node = first
+    while node is not None and node.tag == qn("w:p") and not Paragraph(node, parent).text.strip():
+        following = node.getnext()
+        node.getparent().remove(node)
+        node = following
+
+
 # ------------------------------------------------------------------ data
 def _data(entries):
     """{(SECTION_KEY, n, PART): value} from the app's entries."""
@@ -174,7 +182,7 @@ def _fill_inline(par, s0, s1, e0, e1, value, keep_sample):
     _prune_empty_runs(par)
 
 
-def _fill_block(start_p, end_p, value, keep_sample, s0, s1, e0, e1):
+def _fill_block(start_p, end_p, value, keep_sample, s0, s1, e0, e1, trim_after=False):
     # strip the markers themselves first (a paragraph that only held a marker disappears)
     between, el = [], start_p._p.getnext()
     while el is not None and el is not end_p._p:
@@ -209,7 +217,7 @@ def _fill_block(start_p, end_p, value, keep_sample, s0, s1, e0, e1):
             new_nodes.append(node)
             if sep is not None and i < len(items) - 1:
                 new_nodes.append(_fresh(sep._p))
-        if items and tail_blank is not None:       # keep the blank line that followed the sample
+        if items and tail_blank is not None and not trim_after:
             new_nodes.append(_fresh(tail_blank._p))
         for e in between:
             e.getparent().remove(e)
@@ -218,10 +226,13 @@ def _fill_block(start_p, end_p, value, keep_sample, s0, s1, e0, e1):
     if keep_sample and not filled:                 # slot made only of blank lines: nothing to keep
         for e in between:
             e.getparent().remove(e)
+    following = end_p._p.getnext()
     _splice(end_p, e0, e1, "")
     _splice(start_p, s0, s1, "")
     _remove_if_empty(end_p)
     _remove_if_empty(start_p)
+    if trim_after:
+        _remove_following_empty_paragraphs(following, end_p._parent)
 
 
 def fill_markers(template, entries, date=None, community=None, missing="keep"):
@@ -280,9 +291,11 @@ def fill_markers(template, entries, date=None, community=None, missing="keep"):
         ) == heading:
             first = index
 
+        following = end._p.getnext()
         for par in paragraphs[first:last + 1]:
             removed_paragraphs.add(par._p)
             par._p.getparent().remove(par._p)
+        _remove_following_empty_paragraphs(following, end._parent)
         report.append((f"{sec}_{ordinal}", "removed empty section"))
 
     for name, d in pairs.items():
@@ -305,7 +318,7 @@ def fill_markers(template, entries, date=None, community=None, missing="keep"):
             _fill_inline(sp, s0, s1, e0, e1, value, keep_sample)
         else:
             # offsets belong to the paragraph text at scan time; unchanged until now for these paragraphs
-            _fill_block(sp, ep, value, keep_sample, s0, s1, e0, e1)
+            _fill_block(sp, ep, value, keep_sample, s0, s1, e0, e1, trim_after=part == "VERSES")
         report.append((name, "kept sample" if keep_sample else ("removed" if value is None else "filled")))
 
     out = io.BytesIO()

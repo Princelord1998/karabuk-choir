@@ -40,16 +40,24 @@ class MarkerTemplateTests(unittest.TestCase):
                     "section": "Entrée",
                     "title": "Entrée de test",
                     "verses": [
-                        {"kind": "verse", "verseNo": 1, "text": "Premier couplet"},
-                        {"kind": "verse", "verseNo": 2, "text": "Deuxième couplet"},
+                        {"kind": "verse", "verseNo": 1, "text": "Premier couplet entrée"},
+                        {"kind": "verse", "verseNo": 2, "text": "Deuxième couplet entrée"},
                     ],
                 },
                 {
                     "section": "Kyrie",
                     "title": "Kyrie de test",
                     "verses": [
-                        {"kind": "verse", "verseNo": 1, "text": "Premier couplet"},
-                        {"kind": "verse", "verseNo": 2, "text": "Deuxième couplet"},
+                        {"kind": "verse", "verseNo": 1, "text": "Premier couplet kyrie"},
+                        {"kind": "verse", "verseNo": 2, "text": "Deuxième couplet kyrie"},
+                    ],
+                },
+                {
+                    "section": "Gloria",
+                    "title": "Gloria de test",
+                    "verses": [
+                        {"kind": "verse", "verseNo": 1, "text": "Premier couplet gloria"},
+                        {"kind": "verse", "verseNo": 2, "text": "Deuxième couplet gloria"},
                     ],
                 },
             ],
@@ -61,11 +69,22 @@ class MarkerTemplateTests(unittest.TestCase):
         verse_paragraphs = [
             paragraph
             for paragraph in document.paragraphs
-            if paragraph.text in {"1. Premier couplet", "2. Deuxième couplet"}
+            if paragraph.text in {
+                "1. Premier couplet entrée",
+                "2. Deuxième couplet entrée",
+                "1. Premier couplet kyrie",
+                "2. Deuxième couplet kyrie",
+                "1. Premier couplet gloria",
+                "2. Deuxième couplet gloria",
+            }
         ]
 
-        self.assertEqual(len(verse_paragraphs), 4)
+        self.assertEqual(len(verse_paragraphs), 6)
         self.assertTrue(all(paragraph.paragraph_format.space_after.pt == 6 for paragraph in verse_paragraphs))
+        paragraphs = document.paragraphs
+        last_kyrie_verse = next(i for i, paragraph in enumerate(paragraphs) if paragraph.text == "2. Deuxième couplet kyrie")
+        gloria_heading = next(i for i, paragraph in enumerate(paragraphs) if "GLORIA DE TEST" in paragraph.text)
+        self.assertEqual(gloria_heading, last_kyrie_verse + 1)
 
     def test_marker_template_remains_unchanged(self):
         with open(TEMPLATE, "rb") as source:
