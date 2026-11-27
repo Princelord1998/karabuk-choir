@@ -247,7 +247,47 @@ def fill_markers(template, entries, date=None, community=None, missing="keep"):
             if kind in d:
                 report.append((name, f"duplicate {kind} marker"))
             d[kind] = (par, a, b)
+
+    # A missing song removes its entire section, including the static heading
+    # around the title markers. Sections with a song still keep their title
+    # even if that song has no refrain or verses.
+    removed_paragraphs = set()
+    sections = {}
     for name, d in pairs.items():
+        match = PART.match(name)
+        if match and "START" in d and "END" in d:
+            sec, ordinal, part = match.group(1), int(match.group(2) or 1), match.group(3)
+            sections.setdefault((sec, ordinal), {})[part] = d
+
+    paragraphs = list(doc.paragraphs)
+    paragraph_indexes = {id(par._p): i for i, par in enumerate(paragraphs)}
+    for (sec, ordinal), parts in sections.items():
+        if (sec, ordinal, "TITLE") in data or "TITLE" not in parts or "VERSES" not in parts:
+            continue
+        start = parts["TITLE"]["START"][0]
+        end = parts["VERSES"]["END"][0]
+        first = paragraph_indexes.get(id(start._p))
+        last = paragraph_indexes.get(id(end._p))
+        if first is None or last is None or last < first:
+            continue
+
+        heading = sec
+        index = first - 1
+        while index >= 0 and not paragraphs[index].text.strip():
+            index -= 1
+        if index >= 0 and not _tokens(paragraphs[index]) and section_key(
+            paragraphs[index].text.rstrip(":： ").strip()
+        ) == heading:
+            first = index
+
+        for par in paragraphs[first:last + 1]:
+            removed_paragraphs.add(par._p)
+            par._p.getparent().remove(par._p)
+        report.append((f"{sec}_{ordinal}", "removed empty section"))
+
+    for name, d in pairs.items():
+        if any(par._p in removed_paragraphs for kind in ("START", "END") if kind in d for par, *_ in [d[kind]]):
+            continue
         m = PART.match(name)
         if "START" not in d or "END" not in d:
             report.append((name, "needs both a START and an END marker - left as is"))

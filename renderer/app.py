@@ -1,26 +1,18 @@
 """Rendering service: JSON in, PDF out. Stateless - it never touches the database."""
 import datetime, hashlib, json, os
 from flask import Flask, Response, jsonify, request
-from docx_edit import update_program
 from docx_markers import check_template, fill_markers
-from docx_program import fill_template
 from docx_to_pdf import convert as docx_to_pdf, warm_up
-from program_pdf import register_fonts, render_bytes
 
 app = Flask(__name__)
-register_fonts()
-BASE_DOCX = os.environ.get("BASE_DOCX")   # your own program .docx, edited in place (preferred)
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = os.environ.get("TEMPLATE_DOCX", os.path.join(HERE, "template_markers.docx"))   # marker-pair template
-ALLOW_FALLBACK = os.environ.get("ALLOW_FALLBACK", "0") == "1"   # 1 = show the simple drawing when the template cannot be converted
-PREVIEW_FROM_WORD = os.environ.get("PREVIEW_FROM_WORD", "1") != "0"   # preview = your Word template converted to PDF
-MISSING = os.environ.get("MISSING", "keep")   # keep | remove: what to do with marked parts that have no song
+TEMPLATE = os.path.join(HERE, "template_markers.docx")
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
 def _template_info():
-    """Which file is really in use, so you can tell whether it is YOUR program or the generic sample."""
-    path = BASE_DOCX or TEMPLATE
+    """Describe the marker template used for all generated programs."""
+    path = TEMPLATE
     try:
         from docx import Document
         lines = [p.text.strip()[:70] for p in Document(path).paragraphs if p.text.strip()]
@@ -54,16 +46,15 @@ def health():
 
 
 def _build_docx(body, entries):
-    """Fill the Word template (or edit BASE_DOCX). Returns (docx_bytes, headers)."""
-    headers = {}
-    if BASE_DOCX:                            # edit YOUR document in place: only changed sections are touched
-        data, report = update_program(BASE_DOCX, entries, body["date"])
-        headers["X-Edit-Report"] = "; ".join(f"{s}: {st}" for s, _, st in report).encode("ascii", "ignore").decode()
-    elif check_template(TEMPLATE)[0]:        # template with [[START_..]] / [[END_..]] marker pairs
-        data, report = fill_markers(TEMPLATE, entries, body["date"], body.get("community") or "", MISSING)
-        headers["X-Edit-Report"] = "; ".join(f"{n}: {st}" for n, st in report if st not in ("filled",)).encode("ascii", "ignore").decode()
-    else:                                    # older {{MARKER}} template
-        data = fill_template(TEMPLATE, entries, body["date"], body.get("community") or "")
+    """Create every program from the marker template, removing sections without songs."""
+    _, problems = check_template(TEMPLATE)
+    if problems:
+        raise ValueError(f"Invalid marker template: {'; '.join(problems)}")
+    data, report = fill_markers(TEMPLATE, entries, body["date"], body.get("community") or "", "remove")
+    headers = {
+        "X-Edit-Report": "; ".join(f"{name}: {status}" for name, status in report if status != "filled")
+        .encode("ascii", "ignore").decode()
+    }
     return data, headers
 
 
@@ -76,35 +67,28 @@ def _entries_or_400(body):
 
 @app.post("/render")
 def render():
-    """PDF preview. Normally your Word template converted to PDF; falls back to the built-in drawing."""
+    """Render a PDF preview from the marker template only."""
     body = request.get_json(silent=True) or {}
     entries, err = _entries_or_400(body)
     if err:
         return err
-    if PREVIEW_FROM_WORD:
-        try:
-            stamp = os.path.getmtime(BASE_DOCX or TEMPLATE) if os.path.exists(BASE_DOCX or TEMPLATE) else 0
-            key = hashlib.sha1((json.dumps(body, sort_keys=True) + str(stamp)).encode()).hexdigest()
-            data, _ = _build_docx(body, entries)
-            pdf, engine = docx_to_pdf(data, key)
-            LAST.update(ok=True, engine=engine, error=None)
-            return Response(pdf, mimetype="application/pdf", headers={"X-Engine": engine})
-        except (RuntimeError, ValueError, OSError) as e:
-            reason = str(e)
-            LAST.update(ok=False, engine=None, error=reason)
-            print(f"[preview] could not make the preview from your Word template: {reason}", flush=True)
-            if not ALLOW_FALLBACK:           # do NOT silently show a different-looking page
-                return jsonify(error=f"Preview from your Word template failed: {reason}"), 503
-    else:
-        reason = "PREVIEW_FROM_WORD=0"
-    pdf, pages, size = render_bytes(entries, body["date"], body.get("community") or "")
-    return Response(pdf, mimetype="application/pdf",
-                    headers={"X-Engine": "builtin", "X-Engine-Error": reason.encode("ascii", "ignore").decode()[:300]})
+    try:
+        stamp = os.path.getmtime(TEMPLATE)
+        key = hashlib.sha1((json.dumps(body, sort_keys=True) + str(stamp)).encode()).hexdigest()
+        data, _ = _build_docx(body, entries)
+        pdf, engine = docx_to_pdf(data, key)
+        LAST.update(ok=True, engine=engine, error=None)
+        return Response(pdf, mimetype="application/pdf", headers={"X-Engine": engine})
+    except (RuntimeError, ValueError, OSError) as e:
+        reason = str(e)
+        LAST.update(ok=False, engine=None, error=reason)
+        print(f"[preview] could not render from marker template: {reason}", flush=True)
+        return jsonify(error=f"Preview from marker template failed: {reason}"), 503
 
 
 @app.post("/render-docx")
 def render_docx():
-    """Fill the Word template (TEMPLATE_DOCX) and return the .docx"""
+    """Fill the marker template and return the .docx."""
     body = request.get_json(silent=True) or {}
     entries, err = _entries_or_400(body)
     if err:

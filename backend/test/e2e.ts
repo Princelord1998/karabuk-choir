@@ -47,6 +47,77 @@ check("editor can edit but not administer", other.status === 200 && other.json.e
 check("/api/me", (await call("GET", "/api/me", undefined, admin.token)).json.email === "admin@choir.test");
 check("/api/me anonymous", (await call("GET", "/api/me")).json.email === null);
 check("editor cannot delete users", (await call("DELETE", "/api/admin/users/test-user-1", undefined, other.json.token)).status === 403);
+check(
+  "editor cannot invite users",
+  (await call("POST", "/api/admin/users", { email: "new-editor@choir.test", role: "editor" }, other.json.token)).status === 403,
+);
+const invite = await call(
+  "POST",
+  "/api/admin/users",
+  { email: "new-editor@choir.test", role: "editor" },
+  admin.token,
+);
+check("admin creates invitation with activation code", invite.status === 201 && invite.json.role === "editor" && !!invite.json.activationCode, invite);
+const inviteRow = mock.db.editor_invites.find((row) => row.email === "new-editor@choir.test");
+check(
+  "invitation table stores a code hash, not the activation code",
+  !!inviteRow && inviteRow.code_hash.length === 64 && !JSON.stringify(inviteRow).includes(invite.json.activationCode.replace(/-/g, "")),
+  inviteRow,
+);
+check(
+  "invitation lookup finds invited address",
+  (await call("POST", "/api/invitations/check", { email: "NEW-EDITOR@choir.test" })).json.invited === true,
+);
+check(
+  "invitation lookup rejects uninvited address",
+  (await call("POST", "/api/invitations/check", { email: "unknown@choir.test" })).json.invited === false,
+);
+check(
+  "invitation claim rejects a short password",
+  (await call("POST", "/api/invitations/claim", {
+    email: "new-editor@choir.test", code: invite.json.activationCode, password: "short",
+  })).status === 400,
+);
+check(
+  "invitation claim rejects an invalid code",
+  (await call("POST", "/api/invitations/claim", {
+    email: "new-editor@choir.test", code: "invalid-code", password: "choir-password-123",
+  })).status === 401,
+);
+check(
+  "invitee can claim invitation with activation code",
+  (await call("POST", "/api/invitations/claim", {
+    email: "NEW-EDITOR@choir.test", code: invite.json.activationCode.toLowerCase(), password: "choir-password-123",
+  })).status === 201,
+);
+check("activation code is consumed once", mock.db.editor_invites.every((row) => row.email !== "new-editor@choir.test"));
+check(
+  "consumed activation code cannot be reused",
+  (await call("POST", "/api/invitations/claim", {
+    email: "new-editor@choir.test", code: invite.json.activationCode, password: "another-password-123",
+  })).status === 401,
+);
+const invitedLogin = await call("POST", "/api/login", { email: "new-editor@choir.test", password: "choir-password-123" });
+check("invited editor can log in with their chosen password", invitedLogin.status === 200 && invitedLogin.json.editor && !invitedLogin.json.admin, invitedLogin.json);
+const expiredInvite = await call(
+  "POST",
+  "/api/admin/users",
+  { email: "expired-editor@choir.test", role: "editor" },
+  admin.token,
+);
+const expiredRow = mock.db.editor_invites.find((row) => row.email === "expired-editor@choir.test");
+if (expiredRow) expiredRow.expires_at = "2000-01-01T00:00:00.000Z";
+check(
+  "expired invitation is not considered valid",
+  expiredInvite.status === 201 &&
+    (await call("POST", "/api/invitations/check", { email: "expired-editor@choir.test" })).json.invited === false,
+);
+check(
+  "expired activation code cannot be claimed",
+  (await call("POST", "/api/invitations/claim", {
+    email: "expired-editor@choir.test", code: expiredInvite.json.activationCode, password: "choir-password-123",
+  })).status === 401,
+);
 const newSong = { sectionId: 1, title: "Chant de test", melody: "Mélodie", refrain: "Refrain un", verses: ["1. Un", "2- Deux"] };
 check("write without login -> 401", (await call("POST", "/api/songs", newSong)).status === 401);
 const editorCreated = await call("POST", "/api/songs", { ...newSong, title: `Chant éditeur ${Date.now()}` }, other.json.token);

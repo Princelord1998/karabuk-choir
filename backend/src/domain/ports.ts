@@ -44,11 +44,12 @@ export interface ProgramRenderer {
 export interface UserRepository {
   list(): Promise<AppUser[]>;
   findByEmail(email: string): Promise<AppUser | null>;
-  create(input: {
+  createInvitation(input: {
     email: string;
-    password: string;
     role: "admin" | "editor";
-  }): Promise<AppUser>;
+  }): Promise<{ email: string; role: "admin" | "editor"; activationCode: string }>;
+  hasInvitation(email: string): Promise<boolean>;
+  claimInvitation(email: string, code: string, password: string): Promise<void>;
   updateRole(id: string, role: "admin" | "editor"): Promise<AppUser>;
   setActive(id: string, active: boolean): Promise<AppUser>;
   remove(id: string): Promise<void>;

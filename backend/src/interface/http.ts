@@ -108,6 +108,12 @@ if ((g = path.match(/^\/api\/admin\/users\/([^/]+)$/))) {
         const b = await readJson(req);
         return send(res, 200, await uc.login(b.email, b.password));
       }
+      if (m === "POST" && path === "/api/invitations/check")
+        return send(res, 200, await uc.checkInvitation(await readJson(req)));
+      if (m === "POST" && path === "/api/invitations/claim") {
+        await uc.claimInvitation(await readJson(req));
+        return send(res, 201, { claimed: true });
+      }
       if (m === "GET" && path === "/api/me") return send(res, 200, (await uc.whoami(bearer(req))) ?? {
   email: null,
   editor: false,

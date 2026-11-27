@@ -48,6 +48,13 @@ export const httpProgramGateway: ProgramGateway = {
 createAdminUser: (input) =>
   request("POST", "/api/admin/users", input),
 
+checkInvitation: async (email) =>
+  (await request<{ invited: boolean }>("POST", "/api/invitations/check", { email })).invited,
+
+claimInvitation: async (email, code, password) => {
+  await request("POST", "/api/invitations/claim", { email, code, password });
+},
+
 updateAdminUser: (id, input) =>
   request("PUT", `/api/admin/users/${encodeURIComponent(id)}`, input),
 

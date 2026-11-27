@@ -10,10 +10,11 @@ type Props = {
 export function AdminUsersPage({ gateway, admin }: Props) {
   const [users, setUsers] = useState<AppUser[]>([]);
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [role, setRole] = useState<AppRole>("editor");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [activationCode, setActivationCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const reload = async () => {
@@ -38,14 +39,11 @@ export function AdminUsersPage({ gateway, admin }: Props) {
     setError(null);
 
     try {
-      await gateway.createAdminUser({
-        email,
-        password,
-        role,
-      });
+      const invitation = await gateway.createAdminUser({ email, role });
       setEmail("");
-      setPassword("");
       setRole("editor");
+      setActivationCode(invitation.activationCode);
+      setNotice(`Code d’activation à transmettre manuellement à ${invitation.email}. Il expire dans 7 jours et ne sera plus affiché après cette page.`);
       await reload();
     } catch (e) {
       setError((e as Error).message);
@@ -112,9 +110,18 @@ export function AdminUsersPage({ gateway, admin }: Props) {
       </div>
 
       {error && <p className="error">{error}</p>}
+      {notice && <p className="muted">{notice}</p>}
+      {activationCode && (
+        <div className="card">
+          <h3>Code d’activation</h3>
+          <label className="field">À transmettre à l’invité
+            <input readOnly value={activationCode} onFocus={(e) => e.currentTarget.select()} />
+          </label>
+        </div>
+      )}
 
       <div className="card">
-        <h3>Ajouter un utilisateur</h3>
+        <h3>Inviter un utilisateur</h3>
 
         <label className="field">
           E-mail
@@ -123,17 +130,6 @@ export function AdminUsersPage({ gateway, admin }: Props) {
             value={email}
             autoComplete="email"
             onChange={(e) => setEmail(e.target.value)}
-          />
-        </label>
-
-        <label className="field">
-          Mot de passe initial
-          <input
-            type="password"
-            value={password}
-            autoComplete="new-password"
-            minLength={6}
-            onChange={(e) => setPassword(e.target.value)}
           />
         </label>
 
@@ -151,14 +147,10 @@ export function AdminUsersPage({ gateway, admin }: Props) {
         </label>
 
         <button
-          disabled={
-            busy ||
-            !email.trim() ||
-            password.length < 6
-          }
+          disabled={busy || !email.trim()}
           onClick={createUser}
         >
-          {busy ? "Création…" : "Créer le compte"}
+          {busy ? "Génération…" : "Générer le code d’activation"}
         </button>
       </div>
 

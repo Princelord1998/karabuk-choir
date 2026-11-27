@@ -53,6 +53,14 @@ create table if not exists app_users (
 );
 create index if not exists app_users_role_idx on app_users(role);
 
+create table if not exists editor_invites (
+  email       text primary key,
+  role        text not null check (role in ('admin', 'editor')),
+  code_hash   text not null,
+  expires_at  timestamptz not null,
+  created_at  timestamptz not null default now()
+);
+
 -- faster searching in titles and lyrics (optional but recommended)
 create extension if not exists pg_trgm with schema extensions;
 create index if not exists songs_title_trgm  on songs  using gin (title extensions.gin_trgm_ops);
@@ -72,3 +80,4 @@ alter table songs         enable row level security;
 alter table verses        enable row level security;
 alter table mass_songs    enable row level security;
 alter table app_users     enable row level security;
+alter table editor_invites enable row level security;

@@ -7,7 +7,10 @@ const NUM = new Set(["id", "section_type_id", "mass_order", "psalm_number", "ver
 const conv = (k: string, v: string) => (v === "" ? null : NUM.has(k) ? Number(v) : v);
 const load = (folder: string, f: string): Row[] => readCsv(folder, f).map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, conv(k, v)])));
 
-const PK: Record<string, string[]> = { mass_songs: ["mass_id", "section_type_id", "position"] };
+const PK: Record<string, string[]> = {
+  mass_songs: ["mass_id", "section_type_id", "position"],
+  editor_invites: ["email"],
+};
 const FK_CHILDREN: Record<string, { table: string; col: string; cascade: boolean }[]> = {
   songs: [{ table: "verses", col: "song_id", cascade: true }, { table: "mass_songs", col: "song_id", cascade: false }],
   masses: [{ table: "mass_songs", col: "mass_id", cascade: true }],
@@ -52,15 +55,17 @@ export const startMock = async (
   users: Record<string, string>,
   roles: Record<string, "admin" | "editor"> = {},
 ) => {
-  const db: Record<string, Row[]> = folder === null ? { section_types: [], masses: [], songs: [], verses: [], mass_songs: [], app_users: [] } : {
+  const db: Record<string, Row[]> = folder === null ? { section_types: [], masses: [], songs: [], verses: [], mass_songs: [], app_users: [], editor_invites: [] } : {
     section_types: load(folder, "section_types.csv"), masses: load(folder, "masses.csv"), songs: load(folder, "songs.csv"),
-    verses: load(folder, "verses.csv"), mass_songs: load(folder, "mass_songs.csv"), app_users: [],
+    verses: load(folder, "verses.csv"), mass_songs: load(folder, "mass_songs.csv"), app_users: [], editor_invites: [],
   };
   db.app_users = Object.entries(roles).map(([email, role], index) => ({
     id: `test-user-${index + 1}`, email, role, active: true,
   }));
   const nextId = (t: string) => Math.max(0, ...db[t].map((r) => r.id)) + 1;
   const sessions = new Map<string, string>();         // token -> email
+  const authUsers = new Map<string, string>();
+  db.app_users.forEach((user) => authUsers.set(user.id, user.email));
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://x");
@@ -71,6 +76,24 @@ export const startMock = async (
     };
     try {
       // ---- auth
+      if (url.pathname === "/auth/v1/admin/users" && req.method === "POST") {
+        const { email, password } = JSON.parse(body);
+        if (email in users) return out(422, { message: "user already exists" });
+        const id = `auth-user-${authUsers.size + 1}`;
+        users[email] = password;
+        authUsers.set(id, email);
+        return out(200, { id, email });
+      }
+      if (url.pathname.startsWith("/auth/v1/admin/users/") && req.method === "DELETE") {
+        const id = decodeURIComponent(url.pathname.split("/").pop() ?? "");
+        const email = authUsers.get(id);
+        if (email) {
+          authUsers.delete(id);
+          delete users[email];
+          db.app_users = db.app_users.filter((user) => user.id !== id);
+        }
+        return out(200, {});
+      }
       if (url.pathname === "/auth/v1/token") {
         const { email, password } = JSON.parse(body);
         if (users[email] !== password) return out(400, { error: "invalid_grant" });
@@ -78,8 +101,14 @@ export const startMock = async (
         return out(200, { access_token: token, user: { email } });
       }
       if (url.pathname === "/auth/v1/user") {
-        const email = sessions.get((req.headers.authorization ?? "").slice(7));
-        return email ? out(200, { email }) : out(401, { msg: "invalid JWT" });
+        const token = (req.headers.authorization ?? "").slice(7);
+        const email = sessions.get(token);
+        if (!email) return out(401, { msg: "invalid JWT" });
+        if (req.method === "PUT") {
+          const { password } = JSON.parse(body);
+          users[email] = password;
+        }
+        return out(200, { email });
       }
       // ---- rest
       const table = url.pathname.replace("/rest/v1/", "");
@@ -158,6 +187,7 @@ export const startMock = async (
           if (used.length) db[child.table] = db[child.table].filter((c) => !used.includes(c));
         }
         db[table] = db[table].filter((r) => !victims.includes(r));
+        if (prefer.includes("return=representation")) return out(200, victims.map(project));
         return out(204);
       }
       out(405, { message: "method" });

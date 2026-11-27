@@ -12,9 +12,10 @@ export interface ProgramGateway {
   listAdminUsers(): Promise<AppUser[]>;
   createAdminUser(input: {
     email: string;
-    password: string;
     role: "admin" | "editor";
-  }): Promise<AppUser>;
+  }): Promise<{ email: string; role: "admin" | "editor"; activationCode: string }>;
+  checkInvitation(email: string): Promise<boolean>;
+  claimInvitation(email: string, code: string, password: string): Promise<void>;
   updateAdminUser(
     id: string,
     input: { role?: "admin" | "editor"; active?: boolean },

@@ -26,7 +26,7 @@ export function App() {
     case "/messes":
       page = <MassesPage gateway={gateway} sections={sections} editor={me.editor} community={COMMUNITY} />; break;
     case "/connexion":
-      page = <LoginPage onLogin={login} />; break;
+      page = <LoginPage gateway={gateway} onLogin={login} />; break;
       case "/admin/utilisateurs":
   page = (
     <AdminUsersPage

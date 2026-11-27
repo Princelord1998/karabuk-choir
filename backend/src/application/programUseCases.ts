@@ -245,22 +245,40 @@ const listUsers = () => d.users.list();
 
 const createUser = async (raw: any) => {
   const email = String(raw?.email ?? "").trim().toLowerCase();
-  const password = String(raw?.password ?? "");
   const role = raw?.role;
 
   if (!email || !email.includes("@")) {
     throw new ValidationError("E-mail invalide");
   }
 
-  if (password.length < 6) {
-    throw new ValidationError("Le mot de passe doit contenir au moins 6 caractères");
-  }
-
   if (role !== "admin" && role !== "editor") {
     throw new ValidationError("Le rôle doit être admin ou editor");
   }
 
-  return d.users.create({ email, password, role });
+  return d.users.createInvitation({ email, role });
+};
+
+const checkInvitation = async (raw: any) => {
+  const email = typeof raw?.email === "string" ? raw.email.trim().toLowerCase() : "";
+  if (!email || !email.includes("@")) throw new ValidationError("E-mail invalide");
+  return { invited: await d.users.hasInvitation(email) };
+};
+
+const claimInvitation = async (raw: any) => {
+  const email = typeof raw?.email === "string" ? raw.email.trim().toLowerCase() : "";
+  const code = typeof raw?.code === "string" ? raw.code : "";
+  const password = typeof raw?.password === "string" ? raw.password : "";
+  if (!email || !email.includes("@")) throw new ValidationError("E-mail invalide");
+  if (!code) throw new ValidationError("Code d'activation requis");
+  if (password.length < 8) throw new ValidationError("Le mot de passe doit contenir au moins 8 caractères");
+
+  try {
+    await d.users.claimInvitation(email, code, password);
+  } catch (error) {
+    if (error instanceof Error && (error.message.includes("invalide") || error.message.includes("expiré")))
+      throw new UnauthorizedError(error.message);
+    throw error;
+  }
 };
 
 const updateUser = async (
@@ -323,6 +341,8 @@ const deleteUser = async (
 
   return {
   login,
+  checkInvitation,
+  claimInvitation,
   whoami,
   assertEditor,
   assertAdmin,

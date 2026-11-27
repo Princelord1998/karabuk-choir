@@ -1,6 +1,6 @@
-"""Turn a filled .docx into a PDF so the web preview shows exactly your Word template.
+"""Turn a filled .docx into a PDF so the web preview shows exactly the marker template.
 Tries, in order: Microsoft Word (via docx2pdf, Windows/macOS), then LibreOffice (headless).
-Raises RuntimeError if neither is available - the caller then falls back to the built-in drawing."""
+Raises RuntimeError if neither is available."""
 import atexit, glob, hashlib, os, queue, shutil, subprocess, sys, tempfile, threading, time
 
 _lock = threading.Lock()          # Word/LibreOffice cannot convert two files at once

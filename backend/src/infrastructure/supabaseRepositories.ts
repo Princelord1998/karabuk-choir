@@ -1,5 +1,7 @@
 // Adapter: Postgres via Supabase's REST API (PostgREST). Plain fetch, no SDK.
+import { createHash, randomBytes } from "node:crypto";
 import {
+  ConflictError,
   sortVerses,
   type AppUser, type Mass, type MassEntry, type MassSummary, type NewSong, type SectionType, type Song, type SongLanguageFilter, type SongSummary, type Verse,
 } from "../domain/entities.ts";
@@ -46,7 +48,12 @@ export const createSupabaseRepositories = (url: string, key: string) => {
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    if (!res.ok) throw new Error(`Supabase Auth ${method} ${path} -> ${res.status} ${await res.text()}`);
+    if (!res.ok) {
+      const detail = await res.text();
+      if (res.status === 422 && /already (?:registered|exists)|already registered/i.test(detail))
+        throw new ConflictError("Un compte existe déjà pour cette adresse.");
+      throw new Error(`Supabase Auth ${method} ${path} -> ${res.status} ${detail}`);
+    }
     const text = await res.text();
     return text ? JSON.parse(text) : {};
   };
@@ -218,25 +225,80 @@ export const createSupabaseRepositories = (url: string, key: string) => {
       return row ? appUser(row) : null;
     },
 
-    create: async (input) => {
+    createInvitation: async (input) => {
       const email = input.email.trim().toLowerCase();
+      if (await users.findByEmail(email)) throw new ConflictError("Un utilisateur existe déjà pour cette adresse.");
+
+      const code = randomBytes(12).toString("hex").toUpperCase();
+      const activationCode = code.match(/.{1,6}/g)!.join("-");
+      const codeHash = createHash("sha256").update(code.toUpperCase()).digest("hex");
+      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+      await call(
+        "POST",
+        "editor_invites?on_conflict=email",
+        { email, role: input.role, code_hash: codeHash, expires_at: expiresAt },
+        "resolution=merge-duplicates",
+      );
+      return { email, role: input.role, activationCode };
+    },
+
+    hasInvitation: async (email) => {
+      const now = new Date().toISOString();
+      const [row] = await call(
+        "GET",
+        `editor_invites?email=eq.${enc(email.trim().toLowerCase())}&expires_at=gt.${enc(now)}&select=email&limit=1`,
+      );
+      return Boolean(row);
+    },
+
+    claimInvitation: async (email, code, password) => {
+      const normalizedEmail = email.trim().toLowerCase();
+      const normalizedCode = code.replace(/[\s-]/g, "").toUpperCase();
+      const codeHash = createHash("sha256").update(normalizedCode).digest("hex");
+      const now = new Date().toISOString();
+      const [invitation] = await call(
+        "GET",
+        `editor_invites?email=eq.${enc(normalizedEmail)}&code_hash=eq.${codeHash}&expires_at=gt.${enc(now)}&select=email,role,code_hash,expires_at&limit=1`,
+      );
+      if (!invitation) throw new Error("Adresse ou code invalide, ou code expiré.");
+      if (await users.findByEmail(normalizedEmail)) throw new ConflictError("Un compte existe déjà pour cette adresse.");
+
       const authUser = await authAdmin("POST", "/users", {
-        email,
-        password: input.password,
+        email: normalizedEmail,
+        password,
         email_confirm: true,
       });
 
       try {
-        const [row] = await call(
+        await call(
           "POST",
           "app_users",
-          { id: authUser.id, email, role: input.role, active: true },
+          { id: authUser.id, email: normalizedEmail, role: invitation.role, active: true },
+        );
+      } catch (error) {
+        try {
+          await authAdmin("DELETE", `/users/${enc(authUser.id as string)}`);
+        } catch (cleanupError) {
+          throw new AggregateError([error, cleanupError], "Could not create the account or clean up its Supabase Auth user");
+        }
+        throw error;
+      }
+
+      try {
+        const claimed = await call(
+          "DELETE",
+          `editor_invites?email=eq.${enc(normalizedEmail)}&code_hash=eq.${codeHash}&expires_at=gt.${enc(new Date().toISOString())}`,
+          undefined,
           "return=representation",
         );
-        return appUser(row);
-      } catch (e) {
-        await authAdmin("DELETE", `/users/${enc(authUser.id as string)}`).catch(() => undefined);
-        throw e;
+        if (!claimed.length) throw new Error("Adresse ou code invalide, ou code expiré.");
+      } catch (error) {
+        try {
+          await authAdmin("DELETE", `/users/${enc(authUser.id as string)}`);
+        } catch (cleanupError) {
+          throw new AggregateError([error, cleanupError], "Could not claim the invitation or clean up its Supabase Auth user");
+        }
+        throw error;
       }
     },
 
