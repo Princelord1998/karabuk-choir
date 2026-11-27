@@ -32,6 +32,41 @@ class MarkerTemplateTests(unittest.TestCase):
         self.assertNotIn("PRIÈRE UNIVERSELLE:", text)
         self.assertNotIn("[[", text)
 
+    def test_verses_have_spacing_between_paragraphs(self):
+        data, _ = fill_markers(
+            TEMPLATE,
+            [
+                {
+                    "section": "Entrée",
+                    "title": "Entrée de test",
+                    "verses": [
+                        {"kind": "verse", "verseNo": 1, "text": "Premier couplet"},
+                        {"kind": "verse", "verseNo": 2, "text": "Deuxième couplet"},
+                    ],
+                },
+                {
+                    "section": "Kyrie",
+                    "title": "Kyrie de test",
+                    "verses": [
+                        {"kind": "verse", "verseNo": 1, "text": "Premier couplet"},
+                        {"kind": "verse", "verseNo": 2, "text": "Deuxième couplet"},
+                    ],
+                },
+            ],
+            "2026-11-29",
+            "Communauté de test",
+            "remove",
+        )
+        document = Document(io.BytesIO(data))
+        verse_paragraphs = [
+            paragraph
+            for paragraph in document.paragraphs
+            if paragraph.text in {"1. Premier couplet", "2. Deuxième couplet"}
+        ]
+
+        self.assertEqual(len(verse_paragraphs), 4)
+        self.assertTrue(all(paragraph.paragraph_format.space_after.pt == 6 for paragraph in verse_paragraphs))
+
     def test_marker_template_remains_unchanged(self):
         with open(TEMPLATE, "rb") as source:
             original = source.read()
