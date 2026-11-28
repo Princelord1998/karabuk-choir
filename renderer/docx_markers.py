@@ -99,6 +99,19 @@ def _remove_following_empty_paragraphs(first, parent):
         node = following
 
 
+def _keep_one_following_empty_paragraph(first, parent):
+    if first is None or first.tag != qn("w:p"):
+        return
+    if Paragraph(first, parent).text.strip():
+        spacer = _fresh(first)
+        for child in list(spacer):
+            if child.tag != qn("w:pPr"):
+                spacer.remove(child)
+        first.addprevious(spacer)
+        first = spacer
+    _remove_following_empty_paragraphs(first.getnext(), parent)
+
+
 # ------------------------------------------------------------------ data
 def _data(entries):
     """{(SECTION_KEY, n, PART): value} from the app's entries."""
@@ -181,6 +194,7 @@ def _fill_inline(par, s0, s1, e0, e1, value, keep_sample, trim_after=False):
         _splice(par, s1, e0, text)
     _splice(par, s0, s1, "")
     _prune_empty_runs(par)
+    _remove_if_empty(par)
     if trim_after:
         _remove_following_empty_paragraphs(following, par._parent)
 
@@ -317,11 +331,24 @@ def fill_markers(template, entries, date=None, community=None, missing="keep"):
         value = data.get(key)
         keep_sample = (not has) and missing == "keep"
         (sp, s0, s1), (ep, e0, e1) = d["START"], d["END"]
+        both_parts = (
+            data.get((sec, n, "REFRAIN")) is not None
+            and data.get((sec, n, "VERSES")) is not None
+        )
+        gap_after = ep._p.getnext() if part == "REFRAIN" and both_parts else None
         if sp._p is ep._p:
-            _fill_inline(sp, s0, s1, e0, e1, value, keep_sample, trim_after=part == "REFRAIN")
+            _fill_inline(
+                sp, s0, s1, e0, e1, value, keep_sample,
+                trim_after=part == "REFRAIN" and not both_parts,
+            )
         else:
             # offsets belong to the paragraph text at scan time; unchanged until now for these paragraphs
-            _fill_block(sp, ep, value, keep_sample, s0, s1, e0, e1, trim_after=part in ("REFRAIN", "VERSES"))
+            _fill_block(
+                sp, ep, value, keep_sample, s0, s1, e0, e1,
+                trim_after=part == "VERSES" or (part == "REFRAIN" and not both_parts),
+            )
+        if gap_after is not None:
+            _keep_one_following_empty_paragraph(gap_after, ep._parent)
         report.append((name, "kept sample" if keep_sample else ("removed" if value is None else "filled")))
 
     out = io.BytesIO()
