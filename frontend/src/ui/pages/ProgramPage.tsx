@@ -60,7 +60,7 @@ export function ProgramPage({ gateway, route, sections, editor, admin, community
         <label className="field">Communauté (titre)<input value={community} onChange={(e) => setCommunity(e.target.value)} /></label>
         {!editor && <p className="hint">Mode lecture. <a href="#/connexion">Connectez-vous</a> pour modifier le programme.</p>}
         {error && <p className="error">{error}</p>}
-        <SectionList sections={sections} program={program} readOnly={!editor} canDelete={admin}
+        <SectionList sections={sections} program={program} readOnly={!editor} canDelete={editor}
           onChoose={(sectionId, position) => setTarget({ sectionId, position })} onClear={clear} />
       </aside>
       <section className="preview-col">
