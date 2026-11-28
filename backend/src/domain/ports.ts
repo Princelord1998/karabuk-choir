@@ -46,11 +46,11 @@ export interface UserRepository {
   findByEmail(email: string): Promise<AppUser | null>;
   createInvitation(input: {
     email: string;
-    role: "admin" | "editor";
-  }): Promise<{ email: string; role: "admin" | "editor"; activationCode: string }>;
+    role: "admin" | "editor" | "manager";
+  }): Promise<{ email: string; role: "admin" | "editor" | "manager"; activationCode: string }>;
   hasInvitation(email: string): Promise<boolean>;
   claimInvitation(email: string, code: string, password: string): Promise<void>;
-  updateRole(id: string, role: "admin" | "editor"): Promise<AppUser>;
+  updateRole(id: string, role: "admin" | "editor" | "manager"): Promise<AppUser>;
   setActive(id: string, active: boolean): Promise<AppUser>;
   remove(id: string): Promise<void>;
 }

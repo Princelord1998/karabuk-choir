@@ -86,6 +86,38 @@ class MarkerTemplateTests(unittest.TestCase):
         gloria_heading = next(i for i, paragraph in enumerate(paragraphs) if "GLORIA DE TEST" in paragraph.text)
         self.assertEqual(gloria_heading, last_kyrie_verse + 1)
 
+    def test_missing_refrain_or_verses_leave_no_blank_paragraphs(self):
+        data, _ = fill_markers(
+            TEMPLATE,
+            [
+                {"section": "Kyrie", "title": "Kyrie sans paroles", "verses": []},
+                {
+                    "section": "Gloria",
+                    "title": "Gloria sans couplets",
+                    "verses": [{"kind": "refrain", "verseNo": None, "text": "Gloire à Dieu"}],
+                },
+                {
+                    "section": "Sanctus",
+                    "title": "Sanctus sans refrain",
+                    "verses": [{"kind": "verse", "verseNo": 1, "text": "Saint, saint, saint"}],
+                },
+            ],
+            "2026-11-29",
+            "Communauté de test",
+            "remove",
+        )
+        paragraphs = Document(io.BytesIO(data)).paragraphs
+        texts = [paragraph.text for paragraph in paragraphs]
+        kyrie = next(i for i, text in enumerate(texts) if "KYRIE SANS PAROLES" in text)
+        gloria = next(i for i, text in enumerate(texts) if "GLORIA SANS COUPLETS" in text)
+        gloria_refrain = texts.index("Gloire à Dieu")
+        sanctus = next(i for i, text in enumerate(texts) if "SANCTUS SANS REFRAIN" in text)
+
+        self.assertEqual(gloria, kyrie + 1)
+        self.assertEqual(sanctus, gloria_refrain + 1)
+        self.assertFalse(any(not text.strip() for text in texts[kyrie + 1:gloria]))
+        self.assertFalse(any(not text.strip() for text in texts[gloria_refrain + 1:sanctus]))
+
     def test_marker_template_remains_unchanged(self):
         with open(TEMPLATE, "rb") as source:
             original = source.read()

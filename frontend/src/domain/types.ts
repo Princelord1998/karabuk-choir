@@ -18,7 +18,7 @@ export type Stats = { songs: number; masses: number; sections: number; lastMassD
 // export type Me = { email: string | null; editor: boolean };
 //export type Session = { token: string; email: string; editor: boolean };
 
-export type AppRole = "admin" | "editor";
+export type AppRole = "admin" | "editor" | "manager";
 
 export type AppUser = {
   id: string;
@@ -31,6 +31,7 @@ export type Me = {
   email: string | null;
   editor: boolean;
   admin: boolean;
+  canDeleteSongs: boolean;
 };
 
 export type Session = {
@@ -38,6 +39,7 @@ export type Session = {
   email: string;
   editor: boolean;
   admin: boolean;
+  canDeleteSongs: boolean;
 };
 
 export type PreviewStatus = {

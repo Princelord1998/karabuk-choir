@@ -7,6 +7,7 @@ export function useSession(gateway: ProgramGateway) {
   email: null,
   editor: false,
   admin: false,
+  canDeleteSongs: false,
 });
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -18,12 +19,14 @@ export function useSession(gateway: ProgramGateway) {
   email: s.email,
   editor: s.editor,
   admin: s.admin,
+  canDeleteSongs: s.canDeleteSongs,
 });
   }, [gateway]);
   const logout = useCallback(() => { gateway.logout(); setMe({
   email: null,
   editor: false,
   admin: false,
+  canDeleteSongs: false,
 });; }, [gateway]);
   return { me, ready, login, logout };
 }

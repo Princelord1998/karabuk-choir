@@ -117,7 +117,8 @@ if ((g = path.match(/^\/api\/admin\/users\/([^/]+)$/))) {
       if (m === "GET" && path === "/api/me") return send(res, 200, (await uc.whoami(bearer(req))) ?? {
   email: null,
   editor: false,
-  admin: false
+  admin: false,
+  canDeleteSongs: false
 });
 
       // ---- public reads
@@ -155,7 +156,7 @@ if ((g = path.match(/^\/api\/admin\/users\/([^/]+)$/))) {
           return send(res, 200, { id: song.id, sectionTypeId: song.sectionTypeId, title: song.title, melody: song.melody });
         }
         if (m === "DELETE") {
-          await uc.assertAdmin(bearer(req));
+          await uc.assertSongDeleter(bearer(req));
           await uc.deleteSong(id);
           return send(res, 200, { deleted: id });
         }

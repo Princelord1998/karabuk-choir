@@ -42,6 +42,7 @@ cd frontend; npm install; npm run dev        # open http://localhost:5173
 ## Who can do what
 - Everyone: browse songs (search titles, melodies, lyrics), see all Masses, open and download any program.
 - Editors: create and edit songs, build programs, and load a complete Mass. They activate their account with the code shared by the administrator and choose their own password.
+- Managers: all editor permissions plus song deletion. They cannot delete Masses, clear program slots, or manage users.
 - Administrators: register invitee e-mails and roles, share generated activation codes manually, change roles, and perform delete operations.
 
 ## Tests (no Supabase needed: they run against a built-in stand-in loaded with your CSV data)

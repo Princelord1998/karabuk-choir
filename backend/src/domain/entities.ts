@@ -30,6 +30,7 @@ export type Session = {
   email: string;
   editor: boolean;
   admin: boolean;
+  canDeleteSongs: boolean;
 };
 
 export class ValidationError extends Error {}
@@ -58,7 +59,7 @@ export const normalizeTitle = (t: string): string =>
 /** "1. text" / "2- text" -> "text" (numbers are added by the program, not stored in the text) */
 export const stripVerseNumber = (t: string): string => t.replace(/^\s*\d{1,2}\s*[.\-)]\s*/, "");
 
-export type AppRole = "admin" | "editor";
+export type AppRole = "admin" | "editor" | "manager";
 
 export type AppUser = {
   id: string;

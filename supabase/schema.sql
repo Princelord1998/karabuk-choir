@@ -46,7 +46,7 @@ create index if not exists mass_songs_song_idx on mass_songs (song_id);
 create table if not exists app_users (
   id uuid primary key references auth.users(id) on delete cascade,
   email text not null unique,
-  role text not null check (role in ('admin', 'editor')),
+  role text not null check (role in ('admin', 'editor', 'manager')),
   active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -55,11 +55,16 @@ create index if not exists app_users_role_idx on app_users(role);
 
 create table if not exists editor_invites (
   email       text primary key,
-  role        text not null check (role in ('admin', 'editor')),
+  role        text not null check (role in ('admin', 'editor', 'manager')),
   code_hash   text not null,
   expires_at  timestamptz not null,
   created_at  timestamptz not null default now()
 );
+
+alter table app_users drop constraint if exists app_users_role_check;
+alter table app_users add constraint app_users_role_check check (role in ('admin', 'editor', 'manager'));
+alter table editor_invites drop constraint if exists editor_invites_role_check;
+alter table editor_invites add constraint editor_invites_role_check check (role in ('admin', 'editor', 'manager'));
 
 -- faster searching in titles and lyrics (optional but recommended)
 create extension if not exists pg_trgm with schema extensions;

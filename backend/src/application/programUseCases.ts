@@ -191,14 +191,15 @@ export const createProgramUseCases = (d: Deps) => {
       return {
         token,
         email: confirmed,
-        editor: profile.role === "editor" || profile.role === "admin",
+        editor: true,
         admin: profile.role === "admin",
+        canDeleteSongs: profile.role === "admin" || profile.role === "manager",
       };
     }
 
     // Compatibilité temporaire avec les anciennes installations ADMIN_EMAILS.
     if (!isEditor(confirmed)) throw new UnauthorizedError("Ce compte n'est pas autorisé");
-    return { token, email: confirmed, editor: true, admin: false };
+    return { token, email: confirmed, editor: true, admin: false, canDeleteSongs: false };
   };
 
   const whoami = async (token: string | null) => {
@@ -215,6 +216,7 @@ export const createProgramUseCases = (d: Deps) => {
       email: authUser.email,
       editor: true,
       admin: false,
+      canDeleteSongs: false,
     };
   }
   if (!profile.active) return null;
@@ -222,8 +224,9 @@ export const createProgramUseCases = (d: Deps) => {
   return {
     id: profile.id,
     email: profile.email,
-    editor: profile.role === "editor" || profile.role === "admin",
+    editor: true,
     admin: profile.role === "admin",
+    canDeleteSongs: profile.role === "admin" || profile.role === "manager",
   };
 };
 
@@ -241,6 +244,13 @@ const assertAdmin = async (token: string | null) => {
   return me;
 };
 
+const assertSongDeleter = async (token: string | null) => {
+  const me = await whoami(token);
+  if (!me) throw new UnauthorizedError("Connexion requise");
+  if (!me.canDeleteSongs) throw new ForbiddenError("Droit de suppression des chants requis");
+  return me;
+};
+
 const listUsers = () => d.users.list();
 
 const createUser = async (raw: any) => {
@@ -251,8 +261,8 @@ const createUser = async (raw: any) => {
     throw new ValidationError("E-mail invalide");
   }
 
-  if (role !== "admin" && role !== "editor") {
-    throw new ValidationError("Le rôle doit être admin ou editor");
+  if (role !== "admin" && role !== "editor" && role !== "manager") {
+    throw new ValidationError("Le rôle doit être admin, editor ou manager");
   }
 
   return d.users.createInvitation({ email, role });
@@ -283,9 +293,13 @@ const claimInvitation = async (raw: any) => {
 
 const updateUser = async (
   id: string,
-  raw: { role?: "admin" | "editor"; active?: boolean },
+  raw: { role?: "admin" | "editor" | "manager"; active?: boolean },
 ) => {
   let user;
+
+  if (raw.role !== undefined && raw.role !== "admin" && raw.role !== "editor" && raw.role !== "manager") {
+    throw new ValidationError("Le rôle doit être admin, editor ou manager");
+  }
 
   if (raw.role) {
     user = await d.users.updateRole(id, raw.role);
@@ -346,6 +360,7 @@ const deleteUser = async (
   whoami,
   assertEditor,
   assertAdmin,
+  assertSongDeleter,
 
    // Admin methods
   listUsers,

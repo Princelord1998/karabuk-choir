@@ -22,7 +22,7 @@ export function App() {
     case "/programme":
       page = <ProgramPage gateway={gateway} route={route} sections={sections} editor={me.editor} admin={me.admin} community={COMMUNITY} />; break;
     case "/chants":
-      page = <SongsPage gateway={gateway} sections={sections} editor={me.editor} admin={me.admin} />; break;
+      page = <SongsPage gateway={gateway} sections={sections} editor={me.editor} canDeleteSongs={me.canDeleteSongs} />; break;
     case "/messes":
       page = <MassesPage gateway={gateway} sections={sections} editor={me.editor} community={COMMUNITY} />; break;
     case "/connexion":

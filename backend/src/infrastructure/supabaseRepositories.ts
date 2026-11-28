@@ -61,7 +61,7 @@ export const createSupabaseRepositories = (url: string, key: string) => {
   const appUser = (row: Row): AppUser => ({
     id: row.id as string,
     email: String(row.email).toLowerCase(),
-    role: row.role === "admin" ? "admin" : "editor",
+    role: row.role === "admin" || row.role === "manager" ? row.role : "editor",
     active: row.active !== false,
   });
 

@@ -8,8 +8,8 @@ import { startMock } from "./mockSupabase.ts";
 const mock = await startMock(
   process.argv[2] ?? "../data",
   4010,
-  { "admin@choir.test": "secret", "other@choir.test": "pass" },
-  { "admin@choir.test": "admin", "other@choir.test": "editor" },
+  { "admin@choir.test": "secret", "other@choir.test": "pass", "manager@choir.test": "pass" },
+  { "admin@choir.test": "admin", "other@choir.test": "editor", "manager@choir.test": "manager" },
 );
 const uc = createProgramUseCases({
   ...createSupabaseRepositories("http://localhost:4010", "service"),
@@ -44,12 +44,31 @@ const admin = (await call("POST", "/api/login", { email: "admin@choir.test", pas
 const other = await call("POST", "/api/login", { email: "other@choir.test", password: "pass" });
 check("admin can edit and delete", admin.editor === true && admin.admin === true && !!admin.token, admin);
 check("editor can edit but not administer", other.status === 200 && other.json.editor === true && other.json.admin === false, other.json);
-check("/api/me", (await call("GET", "/api/me", undefined, admin.token)).json.email === "admin@choir.test");
-check("/api/me anonymous", (await call("GET", "/api/me")).json.email === null);
+const manager = await call("POST", "/api/login", { email: "manager@choir.test", password: "pass" });
+check(
+  "manager can edit and delete songs but is not admin",
+  manager.status === 200 && manager.json.editor && manager.json.canDeleteSongs && !manager.json.admin,
+  manager.json,
+);
+check(
+  "/api/me reports admin permissions",
+  (await call("GET", "/api/me", undefined, admin.token)).json.email === "admin@choir.test" &&
+    (await call("GET", "/api/me", undefined, admin.token)).json.canDeleteSongs === true,
+);
+check(
+  "/api/me anonymous",
+  (await call("GET", "/api/me")).json.email === null &&
+    (await call("GET", "/api/me")).json.canDeleteSongs === false,
+);
 check("editor cannot delete users", (await call("DELETE", "/api/admin/users/test-user-1", undefined, other.json.token)).status === 403);
+check("manager cannot delete users", (await call("DELETE", "/api/admin/users/test-user-1", undefined, manager.json.token)).status === 403);
 check(
   "editor cannot invite users",
   (await call("POST", "/api/admin/users", { email: "new-editor@choir.test", role: "editor" }, other.json.token)).status === 403,
+);
+check(
+  "manager cannot invite users",
+  (await call("POST", "/api/admin/users", { email: "new-editor@choir.test", role: "editor" }, manager.json.token)).status === 403,
 );
 const invite = await call(
   "POST",
@@ -118,10 +137,40 @@ check(
     email: "expired-editor@choir.test", code: expiredInvite.json.activationCode, password: "choir-password-123",
   })).status === 401,
 );
+const managerInvite = await call(
+  "POST",
+  "/api/admin/users",
+  { email: "invited-manager@choir.test", role: "manager" },
+  admin.token,
+);
+check(
+  "admin can invite a manager",
+  managerInvite.status === 201 && managerInvite.json.role === "manager" &&
+    mock.db.editor_invites.some((row) => row.email === "invited-manager@choir.test" && row.role === "manager"),
+  managerInvite,
+);
+check(
+  "invited manager keeps song-deletion permissions after activation",
+  (await call("POST", "/api/invitations/claim", {
+    email: "invited-manager@choir.test",
+    code: managerInvite.json.activationCode,
+    password: "choir-password-123",
+  })).status === 201 &&
+    (await call("POST", "/api/login", {
+      email: "invited-manager@choir.test",
+      password: "choir-password-123",
+    })).json.canDeleteSongs === true,
+);
 const newSong = { sectionId: 1, title: "Chant de test", melody: "Mélodie", refrain: "Refrain un", verses: ["1. Un", "2- Deux"] };
 check("write without login -> 401", (await call("POST", "/api/songs", newSong)).status === 401);
 const editorCreated = await call("POST", "/api/songs", { ...newSong, title: `Chant éditeur ${Date.now()}` }, other.json.token);
 check("editor can create songs", editorCreated.status === 201, editorCreated);
+const managerCreated = await call("POST", "/api/songs", { ...newSong, title: `Chant manager ${Date.now()}` }, manager.json.token);
+check("manager can create songs", managerCreated.status === 201, managerCreated);
+check(
+  "manager can delete an unused song",
+  (await call("DELETE", `/api/songs/${managerCreated.json.id}`, undefined, manager.json.token)).status === 200,
+);
 check("fake token -> 401", (await call("POST", "/api/songs", newSong, "bogus")).status === 401);
 
 // ---------- songs
@@ -180,8 +229,11 @@ check("set a section", set.status === 200 && set.json.entries.some((e: any) => e
 check("usage shows the date", (await call("GET", `/api/songs/${id}`)).json.usedOn.includes("2030-01-06"));
 check("cannot delete a used song -> 409", (await call("DELETE", `/api/songs/${id}`, undefined, admin.token)).status === 409);
 check("editor cannot clear program section", (await call("DELETE", "/api/masses/2030-01-06/sections/2?position=1", undefined, other.json.token)).status === 403);
+const managerDeleteUsed = await call("DELETE", `/api/songs/${id}`, undefined, manager.json.token);
+check("manager cannot delete a song used in a mass", managerDeleteUsed.status === 409, managerDeleteUsed);
 await call("DELETE", "/api/masses/2030-01-06/sections/2?position=1", undefined, admin.token);
 check("editor cannot delete song", (await call("DELETE", `/api/songs/${id}`, undefined, other.json.token)).status === 403);
+check("manager cannot clear program section", (await call("DELETE", "/api/masses/2030-01-06/sections/2?position=1", undefined, manager.json.token)).status === 403);
 const del = await call("DELETE", `/api/songs/${id}`, undefined, admin.token);
 check("delete an unused song", del.status === 200 && !mock.db.songs.some((s) => s.id === id) && !mock.db.verses.some((v) => v.song_id === id), del);
 check("editor can create and use songs without delete access", (await call("GET", `/api/songs/${editorCreated.json.id}`)).status === 200);
@@ -191,6 +243,7 @@ const massToDelete = await call("PUT", "/api/masses/2030-02-01/sections/2", { so
 check("create mass for deletion test", massToDelete.status === 200 && massToDelete.json.massExists, massToDelete.status);
 const massIdToDelete = mock.db.masses.find((m) => m.mass_date === "2030-02-01")?.id;
 check("editor cannot delete a mass", (await call("DELETE", "/api/masses/2030-02-01", undefined, other.json.token)).status === 403);
+check("manager cannot delete a mass", (await call("DELETE", "/api/masses/2030-02-01", undefined, manager.json.token)).status === 403);
 const deletedMass = await call("DELETE", "/api/masses/2030-02-01", undefined, admin.token);
 check(
   "admin deletes mass and assignments only",

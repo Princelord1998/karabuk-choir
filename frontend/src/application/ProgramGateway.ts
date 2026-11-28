@@ -12,13 +12,13 @@ export interface ProgramGateway {
   listAdminUsers(): Promise<AppUser[]>;
   createAdminUser(input: {
     email: string;
-    role: "admin" | "editor";
-  }): Promise<{ email: string; role: "admin" | "editor"; activationCode: string }>;
+    role: AppUser["role"];
+  }): Promise<{ email: string; role: AppUser["role"]; activationCode: string }>;
   checkInvitation(email: string): Promise<boolean>;
   claimInvitation(email: string, code: string, password: string): Promise<void>;
   updateAdminUser(
     id: string,
-    input: { role?: "admin" | "editor"; active?: boolean },
+    input: { role?: AppUser["role"]; active?: boolean },
   ): Promise<AppUser>;
   deleteAdminUser(id: string): Promise<void>;
   
@@ -32,7 +32,7 @@ export interface ProgramGateway {
   previewStatus(): Promise<PreviewStatus>;
   pdfUrl(date: string, community: string): string;
   docxUrl(date: string, community: string): string;
-  // Editors can create/update; destructive operations require admin. Errors may carry `existingId`.
+  // Editors can create/update; song deletion is limited to managers/admins; other deletes require admin.
   createSong(input: NewSongInput): Promise<SongSummary>;
   updateSong(id: number, input: NewSongInput): Promise<SongSummary>;
   deleteSong(id: number): Promise<void>;

@@ -173,13 +173,16 @@ def _prune_empty_runs(par):
             par._p.remove(r)
 
 
-def _fill_inline(par, s0, s1, e0, e1, value, keep_sample):
+def _fill_inline(par, s0, s1, e0, e1, value, keep_sample, trim_after=False):
     text = "" if value is None else ("\n".join(_item_text(i) for i in value) if isinstance(value, list) else value)
+    following = par._p.getnext()
     _splice(par, e0, e1, "")                       # right to left keeps the offsets valid
     if not keep_sample:
         _splice(par, s1, e0, text)
     _splice(par, s0, s1, "")
     _prune_empty_runs(par)
+    if trim_after:
+        _remove_following_empty_paragraphs(following, par._parent)
 
 
 def _fill_block(start_p, end_p, value, keep_sample, s0, s1, e0, e1, trim_after=False):
@@ -315,10 +318,10 @@ def fill_markers(template, entries, date=None, community=None, missing="keep"):
         keep_sample = (not has) and missing == "keep"
         (sp, s0, s1), (ep, e0, e1) = d["START"], d["END"]
         if sp._p is ep._p:
-            _fill_inline(sp, s0, s1, e0, e1, value, keep_sample)
+            _fill_inline(sp, s0, s1, e0, e1, value, keep_sample, trim_after=part == "REFRAIN")
         else:
             # offsets belong to the paragraph text at scan time; unchanged until now for these paragraphs
-            _fill_block(sp, ep, value, keep_sample, s0, s1, e0, e1, trim_after=part == "VERSES")
+            _fill_block(sp, ep, value, keep_sample, s0, s1, e0, e1, trim_after=part in ("REFRAIN", "VERSES"))
         report.append((name, "kept sample" if keep_sample else ("removed" if value is None else "filled")))
 
     out = io.BytesIO()

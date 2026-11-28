@@ -35,6 +35,7 @@ export const httpProgramGateway: ProgramGateway = {
     email: string;
     editor: boolean;
     admin: boolean;
+    canDeleteSongs: boolean;
   }>("POST", "/api/login", { email, password });
 
   setToken(s.token);

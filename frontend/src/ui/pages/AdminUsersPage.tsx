@@ -142,6 +142,7 @@ export function AdminUsersPage({ gateway, admin }: Props) {
             }
           >
             <option value="editor">Éditeur</option>
+            <option value="manager">Manager (édition + suppression des chants)</option>
             <option value="admin">Administrateur</option>
           </select>
         </label>
@@ -180,6 +181,7 @@ export function AdminUsersPage({ gateway, admin }: Props) {
                     }
                   >
                     <option value="editor">Éditeur</option>
+                    <option value="manager">Manager (édition + suppression des chants)</option>
                     <option value="admin">Administrateur</option>
                   </select>
 

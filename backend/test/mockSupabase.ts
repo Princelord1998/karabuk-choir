@@ -53,7 +53,7 @@ export const startMock = async (
   folder: string | null,
   port: number,
   users: Record<string, string>,
-  roles: Record<string, "admin" | "editor"> = {},
+  roles: Record<string, "admin" | "editor" | "manager"> = {},
 ) => {
   const db: Record<string, Row[]> = folder === null ? { section_types: [], masses: [], songs: [], verses: [], mass_songs: [], app_users: [], editor_invites: [] } : {
     section_types: load(folder, "section_types.csv"), masses: load(folder, "masses.csv"), songs: load(folder, "songs.csv"),
