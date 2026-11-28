@@ -176,6 +176,7 @@ export const startMock = async (
       if (req.method === "PATCH") {
         const rows = db[table].filter(matches); const patch = JSON.parse(body);
         rows.forEach((r) => Object.assign(r, patch));
+        if (prefer.includes("return=representation")) return out(200, rows.map(project));
         return out(204);
       }
 

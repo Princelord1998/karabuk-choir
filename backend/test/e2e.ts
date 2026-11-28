@@ -8,8 +8,18 @@ import { startMock } from "./mockSupabase.ts";
 const mock = await startMock(
   process.argv[2] ?? "../data",
   4010,
-  { "admin@choir.test": "secret", "other@choir.test": "pass", "manager@choir.test": "pass" },
-  { "admin@choir.test": "admin", "other@choir.test": "editor", "manager@choir.test": "manager" },
+  {
+    "admin@choir.test": "secret",
+    "other@choir.test": "pass",
+    "manager@choir.test": "pass",
+    "toggle@choir.test": "pass",
+  },
+  {
+    "admin@choir.test": "admin",
+    "other@choir.test": "editor",
+    "manager@choir.test": "manager",
+    "toggle@choir.test": "editor",
+  },
 );
 const uc = createProgramUseCases({
   ...createSupabaseRepositories("http://localhost:4010", "service"),
@@ -50,6 +60,22 @@ check(
   manager.status === 200 && manager.json.editor && manager.json.canDeleteSongs && !manager.json.admin,
   manager.json,
 );
+const toggleUser = mock.db.app_users.find((user) => user.email === "toggle@choir.test")!;
+const toggleToManager = await call(
+  "PUT",
+  `/api/admin/users/${toggleUser.id}`,
+  { role: "manager" },
+  admin.token,
+);
+const toggledLogin = await call("POST", "/api/login", { email: "toggle@choir.test", password: "pass" });
+check(
+  "admin can change an editor to manager and permissions update",
+  toggleToManager.status === 200 && toggleToManager.json.role === "manager" &&
+    toggledLogin.status === 200 && toggledLogin.json.canDeleteSongs === true && toggledLogin.json.admin === false,
+  { updated: toggleToManager, login: toggledLogin },
+);
+const toggleBack = await call("PUT", `/api/admin/users/${toggleUser.id}`, { role: "editor" }, admin.token);
+check("admin can change manager back to editor", toggleBack.status === 200 && toggleBack.json.role === "editor", toggleBack);
 check(
   "/api/me reports admin permissions",
   (await call("GET", "/api/me", undefined, admin.token)).json.email === "admin@choir.test" &&
