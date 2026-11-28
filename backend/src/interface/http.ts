@@ -205,7 +205,7 @@ if ((g = path.match(/^\/api\/admin\/users\/([^/]+)$/))) {
           return send(res, 200, await uc.setSection(g[1], +g[2], Number(body.songId), body.position ?? 1));
         }
         if (m === "DELETE") {
-          await uc.assertAdmin(bearer(req));
+          await uc.assertEditor(bearer(req));
           const pos = url.searchParams.get("position");
           return send(res, 200, await uc.clearSection(g[1], +g[2], pos ? +pos : undefined));
         }
